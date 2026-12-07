@@ -362,16 +362,28 @@ Ejecutado vía Session pooler (`DIRECT_URL`) desde archivos locales gitignored (
 Migraciones: `init_etapa1`, `booking_calendar_etapa2`, `payment_provider_checkout_id`.  
 26 tablas públicas por DB (incl. `_prisma_migrations`). Sin `CustomerProfile` / pedidos reales. Passwords **no** documentadas (solo en gestor / archivos locales).
 
+### Vercel — plantillas de env (import separado)
+
+| Scope Vercel | Archivo de referencia | DB | `SITE_MODE` |
+|--------------|----------------------|-----|-------------|
+| Production | `.env.vercel.production.example` | presentation | `presentation` |
+| Preview | `.env.vercel.preview.example` | preview | `full` |
+
+Pasos: completar placeholders en copias **locales no versionadas** → Dashboard → Environment Variables → pegar **solo** en el scope correcto → redeploy. Production y Preview **nunca** comparten `DATABASE_URL` ni `AUTH_SECRET`. MP Sandbox solo Preview. Seed (`SEED_ADMIN_*`) no va a Vercel runtime.
+
+CLI Prisma contra Supabase: `source .env.supabase.<entorno>.local` luego `pnpm db:deploy` / `pnpm db:seed` (`.env` Docker intacto).
+
 ### Checklist conectar Supabase ↔ Vercel
 
 - [x] Dos proyectos creados (refs arriba).
 - [x] Prueba de conectividad por entorno.
 - [x] `pnpm db:deploy` + seed DEMO en cada DB (2026-11-27).
-- [ ] `DATABASE_URL` + `DIRECT_URL` (+ `AUTH_SECRET`, `SITE_MODE`, URLs) en Vercel, sin mezclar.
-- [ ] Vercel Production: env presentation + `SITE_MODE=presentation`.
-- [ ] Vercel Preview: env preview + `SITE_MODE=full`.
+- [x] Plantillas `.env.example` + `.env.vercel.*.example`.
+- [ ] Import Preview en Vercel (scope Preview).
+- [ ] Smoke Preview.
+- [ ] Import Production (scope Production) + `SITE_MODE=presentation`.
 - [ ] Auth.js `AUTH_SECRET` distinto; sin Supabase Auth.
-- [ ] Smoke home/tienda/admin; webhook MP → 403 en presentation.
+- [ ] Smoke Production; webhook MP → 403.
 - [ ] Sin `service_role` en frontend; sin connection strings en repo.
 
 ---

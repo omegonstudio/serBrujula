@@ -28,9 +28,9 @@ Antes de escribir código de producto, leé:
 
 ```bash
 docker compose up -d
-cp .env.example .env   # solo la primera vez
-# Completá SEED_ADMIN_PASSWORD (≥12, no uses el ejemplo ChangeMeAdmin123!).
-# LOCAL: DATABASE_URL y DIRECT_URL apuntan al mismo Postgres Docker (5434).
+cp .env.example .env   # solo la primera vez — plantilla maestra
+# Completá SEED_ADMIN_PASSWORD (≥12, no uses ChangeMeAdmin123!).
+# LOCAL: DATABASE_URL y DIRECT_URL = Docker :5434 (nunca mezclar Supabase en `.env`).
 pnpm install
 pnpm db:migrate
 pnpm db:seed
@@ -38,35 +38,55 @@ pnpm exec next dev --turbopack -p 3000
 ```
 
 Sitio local: http://127.0.0.1:3000  
-Admin seed: `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` / `SEED_ADMIN_NAME` (**obligatorios**; sin password por defecto).
+Admin seed: `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` / `SEED_ADMIN_NAME` (**obligatorios** al seed).
+
+### Plantillas de entorno
+
+| Archivo | Uso | ¿Git? |
+|---------|-----|-------|
+| `.env.example` | Plantilla maestra (todas las vars) | Sí |
+| `.env` | Solo Docker local | No |
+| `.env.supabase.presentation.local` | CLI contra DB presentation | No |
+| `.env.supabase.preview.local` | CLI contra DB preview | No |
+| `.env.vercel.production.example` | Import Vercel **Production** | Sí |
+| `.env.vercel.preview.example` | Import Vercel **Preview** | Sí |
+
+### Prisma contra un entorno Supabase (sin tocar `.env` Docker)
+
+```bash
+# Presentation (migrate / seed) — en una shell dedicada:
+set -a && source .env.supabase.presentation.local && set +a
+pnpm db:deploy    # usa DIRECT_URL del entorno cargado
+pnpm db:seed      # requiere SEED_ADMIN_* en ese mismo entorno
+
+# Preview: source .env.supabase.preview.local  (ADMIN distinto)
+```
+
+No uses `migrate reset` / `db push` destructivo en remoto.
 
 ### Modos de sitio
 
 - `NEXT_PUBLIC_SITE_MODE=full` (default): ecommerce, MP, reservas; CTA «Reservar online» visible.
-- `NEXT_PUBLIC_SITE_MODE=presentation`: demo pública sin cobros (gates en servidor). Nav sin Reservas; CTA de reservas oculto en `/servicios` (solo Contacto). Contacto no finge éxito si Resend no está configurado.
+- `NEXT_PUBLIC_SITE_MODE=presentation`: demo sin cobros (gates servidor).
 
-Flujo de ramas y Vercel: [GIT_WORKFLOW.md](./GIT_WORKFLOW.md). Supabase: proyectos creados, conectividad OK, **migraciones + seed DEMO aplicados** (2026-11-27) en presentation y preview. Pendiente: cablear Vercel.
+Flujo ramas: [GIT_WORKFLOW.md](./GIT_WORKFLOW.md). Supabase migrate+seed OK (2026-11-27). Pendiente importar env a Vercel (Preview primero).
 
 ### Supabase (PostgreSQL managed)
 
-La app usa **Prisma + Auth.js**. No se usa Supabase Auth, `@supabase/supabase-js` ni `service_role` en el frontend.
+La app usa **Prisma + Auth.js**. No Supabase Auth / `service_role` en frontend.
 
 | Entorno | Proyecto | Ref | Región | App |
 |----------|----------|-----|--------|-----|
-| Vercel Production (`main`) | `serbrujula-presentation` | `cfomrtrkhytmlwjwmfes` | `us-east-2` | `SITE_MODE=presentation` |
-| Vercel Preview (`dev`) | `serbrujula-preview` | `mhzijxwfvissdfgllwsk` | `us-east-2` | `SITE_MODE=full` |
-| Local | Docker `5434` (por defecto) | — | local | `full` |
-
-**Conexiones (Prisma 6.19, Client clásico):**
+| Vercel Production (`main`) | `serbrujula-presentation` | `cfomrtrkhytmlwjwmfes` | `us-east-2` | `presentation` |
+| Vercel Preview (`dev`) | `serbrujula-preview` | `mhzijxwfvissdfgllwsk` | `us-east-2` | `full` |
+| Local | Docker `5434` | — | local | `full` |
 
 | Variable | Uso | Supabase |
 |----------|-----|----------|
-| `DATABASE_URL` | Runtime (Prisma Client / Vercel serverless) | Transaction pooler `:6543` + `pgbouncer=true` (+ `sslmode=require`) |
-| `DIRECT_URL` | `prisma migrate` / `db seed` / Studio | Session pooler `:5432` (+ `sslmode=require`) |
+| `DATABASE_URL` | Runtime | Transaction `:6543` + `pgbouncer=true&sslmode=require` |
+| `DIRECT_URL` | migrate / seed / Studio | Session `:5432` + `sslmode=require` |
 
-En local **ambas** = URL Docker (sin pooler). No reemplazar Docker al probar remotos: usá un `.env` temporal o export en shell, nunca mezcles presentation ↔ preview.
-
-Cómo armar las URLs (sin pegar passwords en Git): [INTEGRATIONS.md](./INTEGRATIONS.md) § Supabase PostgreSQL.
+Detalle e import Vercel: [INTEGRATIONS.md](./INTEGRATIONS.md) § Supabase / Vercel env.
 
 Verificar build en ambos modos:
 
@@ -166,20 +186,18 @@ pnpm build
 
 ## Variables de entorno
 
-Fuente: [`.env.example`](../.env.example). Validación tipada en `src/lib/env.ts`.
+Plantilla maestra: [`.env.example`](../.env.example). Esquema Zod: `src/lib/env.ts` (lazy; Auth/Prisma siguen exigiendo secretos reales).
 
-### Deploy (Vercel)
+### Importar a Vercel (Production ≠ Preview)
 
-Layouts público/admin usan `dynamic = "force-dynamic"`: el build **no** necesita DB (evita prerender con Prisma). En runtime sí hace falta configurar en el proyecto Vercel al menos:
+1. Completar **fuera de Git** una copia de [`.env.vercel.preview.example`](../.env.vercel.preview.example) y otra de [`.env.vercel.production.example`](../.env.vercel.production.example) (passwords/tokens reales).
+2. Dashboard Vercel → Project → Settings → Environment Variables.
+3. **Preview primero:** cargar vars del archivo preview con scope **Preview** (y branch `dev` si el UI lo permite). `NEXT_PUBLIC_*` deben existir en ese scope **antes** del build.
+4. Smoke del deploy Preview.
+5. **Production después:** cargar vars del archivo production con scope **Production** únicamente. `SITE_MODE=presentation`, DB presentation, `AUTH_SECRET` distinto.
+6. No copiar el mismo `DATABASE_URL` / `AUTH_SECRET` entre scopes.
 
-- `DATABASE_URL` (pooler transaction — presentation ≠ preview)
-- `DIRECT_URL` (solo para CLI/migrate; también en entorno local de quien ejecute `db:deploy`)
-- `AUTH_SECRET`
-- `NEXT_PUBLIC_APP_URL` (URL pública del deploy)
-- `NEXTAUTH_URL` (misma URL pública)
-- Production: `NEXT_PUBLIC_SITE_MODE=presentation`
-
-Opcionales según feature: MP, Resend, S3, Google Calendar (`TOKEN_ENCRYPTION_KEY`, etc.). Preview: no reutilizar secretos ni DB de presentation.
+Layouts `force-dynamic`: el build no consulta DB; runtime sí necesita `DATABASE_URL`.
 
 ## Convenciones
 

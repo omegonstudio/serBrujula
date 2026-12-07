@@ -84,14 +84,15 @@ Estados de ítem: `TODO` | `DOING` | `DONE` | `BLOCKED`.
 | Q4 | E2.1 prep presentation (CTA/contacto/logs) | DONE | Publicado `6994ec0` en `dev` |
 | Q5 | E2.2 Supabase Postgres prep | DONE | Schema `DIRECT_URL`; seed seguro; docs; commit `9df83b7` |
 | Q6 | E2.2.2 proyectos + docs refs | DONE | Refs `cfomrtrkhytmlwjwmfes` / `mhzijxwfvissdfgllwsk`; host pooler `aws-1-us-east-2` |
-| Q7 | E2.2.3 migrate + seed remoto | TESTING | 2026-11-27: 3 migraciones + seed DEMO en presentation y preview; admins distintos; sin Vercel aún |
+| Q7 | E2.2.3 migrate + seed remoto | DONE | 2026-11-27: 3 migraciones + seed DEMO en ambos proyectos |
+| Q8 | Plantillas env Vercel (master + prod/preview) | TESTING | `.env.example` maestro; `.env.vercel.production.example` / `.env.vercel.preview.example`; `.env` Docker-only |
 
 ---
 
 ## Bloqueos activos
 
-_Ninguno._ Pendiente: configurar variables en Vercel (Production → presentation, Preview → preview) y smoke deploy.
+_Ninguno._ Pendiente: importar env a Vercel (Preview primero, luego Production) — sin mezclar DBs/secrets.
 
 ## Última actualización
 
-2026-11-27: `prisma migrate deploy` + `db seed` OK en ambos Supabase. Local Docker intacto. Credenciales admin solo en archivos `.env.supabase.*.local` (gitignored).
+Plantillas de entorno centralizadas para import Vercel. Local sin URLs Supabase en `.env`. Sin commit/push en esta tarea.
